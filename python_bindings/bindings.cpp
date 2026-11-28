@@ -990,10 +990,14 @@ class TypedIndex {
                 ParallelFor(0, rows, num_threads, [&](size_t row, size_t threadId) {
                     std::priority_queue<std::pair<dist_t, hnswlib::labeltype >> result = appr_alg->searchKnn(
                         (void*)items.data(row), k, p_idFilter);
-                    if (result.size() != k)
-                        throw std::runtime_error(
-                            "Cannot return the results in a contiguous 2D array. Probably ef or M is too small");
+                    // EXPERIMENT ONLY (TEST-14): pad short results (damaged graphs) with label -1.
+                    const size_t found = result.size();
                     for (int i = k - 1; i >= 0; i--) {
+                        if ((size_t) i >= found) {
+                            data_numpy_d[row * k + i] = std::numeric_limits<dist_t>::max();
+                            data_numpy_l[row * k + i] = (hnswlib::labeltype) -1;
+                            continue;
+                        }
                         auto& result_tuple = result.top();
                         data_numpy_d[row * k + i] = result_tuple.first;
                         data_numpy_l[row * k + i] = result_tuple.second;
@@ -1083,10 +1087,14 @@ class TypedIndex {
                     const auto finish = std::chrono::steady_clock::now();
                     data_numpy_latency_ms[row] =
                         std::chrono::duration<double, std::milli>(finish - start).count();
-                    if (result.size() != k)
-                        throw std::runtime_error(
-                            "Cannot return the results in a contiguous 2D array. Probably ef or M is too small");
+                    // EXPERIMENT ONLY (TEST-14): pad short results (damaged graphs) with label -1.
+                    const size_t found = result.size();
                     for (int i = k - 1; i >= 0; i--) {
+                        if ((size_t) i >= found) {
+                            data_numpy_d[row * k + i] = std::numeric_limits<dist_t>::max();
+                            data_numpy_l[row * k + i] = (hnswlib::labeltype) -1;
+                            continue;
+                        }
                         auto& result_tuple = result.top();
                         data_numpy_d[row * k + i] = result_tuple.first;
                         data_numpy_l[row * k + i] = result_tuple.second;
