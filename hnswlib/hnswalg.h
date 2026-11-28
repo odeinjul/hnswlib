@@ -717,7 +717,18 @@ class HierarchicalNSW : public AlgorithmInterface<dist_t> {
         size_t Mcurmax = level ? maxM_ : maxM0_;
         const bool detour_check = detourCheckApplies(level, isUpdate);
         size_t linked = 0;
+        // EXPERIMENT ONLY (TEST-14): skip each back-link update with probability
+        // HNSW_BACKLINK_DROP_P to emulate a lost concurrent write.
+        static const double drop_p = [] {
+            const char *v = std::getenv("HNSW_BACKLINK_DROP_P");
+            return v ? std::atof(v) : 0.0;
+        }();
+        thread_local std::mt19937_64 drop_rng(
+            std::hash<std::thread::id>{}(std::this_thread::get_id()) ^ 0x9e3779b97f4a7c15ULL);
+        thread_local std::uniform_real_distribution<double> drop_u(0.0, 1.0);
         for (size_t idx = 0; idx < selectedNeighbors.size(); idx++) {
+            if (drop_p > 0.0 && drop_u(drop_rng) < drop_p)
+                continue;
             std::unique_lock <std::mutex> lock = lockLinkListsForInsert(selectedNeighbors[idx]);
 
             linklistsizeint *ll_other;
